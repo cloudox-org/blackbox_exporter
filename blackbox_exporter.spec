@@ -2,14 +2,14 @@
 %global user prometheus
 %global group prometheus
 
-Name: artifactory_exporter
-Version: 1.16.1
+Name: blackbox_exporter
+Version: 0.28.0
 Release: 1%{?dist}
-Summary: Prometheus exporter for JFrog Artifactory stats.
+Summary: Blackbox prober exporter
 License: ASL 2.0
-URL:     https://github.com/peimanja/artifactory_exporter
+URL:     https://github.com/prometheus/blackbox_exporter
 
-Source0: https://github.com/peimanja/artifactory_exporter/releases/download/v%{version}/%{name}-v%{version}-linux-amd64.tar.gz
+Source0: https://github.com/prometheus/blackbox_exporter/releases/download/v%{version}/%{name}-%{version}.linux-amd64.tar.gz
 Source1: %{name}.unit
 Source2: %{name}.default
 
@@ -17,10 +17,11 @@ Source2: %{name}.default
 Requires(pre): shadow-utils
 
 %description
-Collects metrics about an Artifactory system
+The blackbox exporter allows blackbox probing of endpoints over HTTP, HTTPS,
+DNS, TCP and ICMP.
 
 %prep
-%setup -q -D -c %{name}-v%{version}-linux-amd64
+%setup -q -n %{name}-%{version}.linux-amd64
 
 %build
 /bin/true
@@ -30,6 +31,8 @@ mkdir -vp %{buildroot}%{_sharedstatedir}/prometheus
 install -D -m 755 %{name} %{buildroot}%{_bindir}/%{name}
 install -D -m 644 %{SOURCE2} %{buildroot}%{_sysconfdir}/default/%{name}
 install -D -m 644 %{SOURCE1} %{buildroot}%{_unitdir}/%{name}.service
+install -D -m 640 blackbox.yml %{buildroot}%{_sysconfdir}/prometheus/blackbox.yml
+
 
 %pre
 getent group prometheus >/dev/null || groupadd -r prometheus
@@ -48,11 +51,12 @@ exit 0
 
 %files
 %defattr(-,root,root,-)
-%{_bindir}/%{name}
+%caps(cap_net_raw=ep) %{_bindir}/%{name}
 %config(noreplace) %{_sysconfdir}/default/%{name}
 %dir %attr(755, %{user}, %{group}) %{_sharedstatedir}/prometheus
 %{_unitdir}/%{name}.service
+%config(noreplace) %attr(640, -, %{group})%{_sysconfdir}/prometheus/blackbox.yml
 
 %changelog
-* Thu Apr 02 2026 Ivan Garcia <igarcia@cloudox.org> - 1.16.1
-- Initial packaging for the 1.16.1 branch
+* Tue Mar 31 2026 Ivan Garcia <igarcia@cloudox.org> - 0.28.0
+- Initial packaging for the 0.28.0 branch
