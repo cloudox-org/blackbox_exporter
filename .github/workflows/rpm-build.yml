@@ -31,6 +31,7 @@ jobs:
           make all
 
       - name: Signing RPMS
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
         run: |
