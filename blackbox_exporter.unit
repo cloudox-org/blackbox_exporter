@@ -1,7 +1,7 @@
 # -*- mode: conf -*-
 
 [Unit]
-Description=Blackbox prober exporter
+Description=Prometheus exporter for blackbox probing of endpoints
 Documentation=https://github.com/prometheus/blackbox_exporter
 After=network.target
 
