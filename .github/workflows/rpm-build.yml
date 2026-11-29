@@ -30,6 +30,25 @@ jobs:
           sudo ln -sf /usr/bin/podman /usr/bin/docker
           make all
 
+      - name: Signing RPMS
+        env:
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$RPM_GPG_PRIVATE_KEY" ]; then
+            echo "::error::RPM_GPG_PRIVATE_KEY secret is not set; refusing to ship unsigned RPMs"
+            exit 1
+          fi
+          for v in 8 9 10; do
+            podman run --rm -e RPM_GPG_PRIVATE_KEY -v "${PWD}/el${v}:/rpms:z" \
+              ghcr.io/cloudox-org/cloudox-rpm-builder-alma:${v} \
+              /bin/bash -euo pipefail -c '
+                printf "%s\n" "$RPM_GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+                rpm --addsign /rpms/*.rpm
+                rpm -K /rpms/*.rpm | tee /tmp/rpmk
+                if grep -qv "digests signatures OK" /tmp/rpmk; then exit 1; fi
+              '
+          done
+
       - name: Publishing release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
