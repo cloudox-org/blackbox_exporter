@@ -7,16 +7,22 @@ on:
     branches: [ "main" ]
 
 permissions:
-  contents: write
-  packages: read
+  contents: read
 
 jobs:
+  # Pull requests: build only, with a read-only token and no access to the signing key.
   build-rpms:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -30,8 +36,54 @@ jobs:
           sudo ln -sf /usr/bin/podman /usr/bin/docker
           make all
 
+  # Pushes to main: build, sign, then publish the signed RPMs as a GitHub release.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checking release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          spec=$(ls *.spec | head -n1)
+          version=$(awk '/^Version:/ {print $2; exit}' "$spec")
+          release=$(awk '/^Release:/ {sub(/%.*/, "", $2); print $2; exit}' "$spec")
+          tag="v${version}-${release}"
+          echo "spec=$spec" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::notice::Release $tag already exists; bump Version or Release in the spec to publish new RPMs"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to GHCR
+        if: steps.tag.outputs.exists == 'false'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Building RPMS
+        if: steps.tag.outputs.exists == 'false'
+        run: |
+          sudo ln -sf /usr/bin/podman /usr/bin/docker
+          make all
+
       - name: Signing RPMS
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.tag.outputs.exists == 'false'
         env:
           RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
         run: |
@@ -51,20 +103,14 @@ jobs:
           done
 
       - name: Publishing release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.tag.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          spec=$(ls *.spec | head -n1)
-          version=$(awk '/^Version:/ {print $2; exit}' "$spec")
-          release=$(awk '/^Release:/ {sub(/%.*/, "", $2); print $2; exit}' "$spec")
-          tag="v${version}-${release}"
+          spec="${{ steps.tag.outputs.spec }}"
+          tag="${{ steps.tag.outputs.tag }}"
           awk '/^%changelog/ {f=1; next} f && /^\* / {n++} n==1' "$spec" > release-notes.md
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" el8/*.rpm el9/*.rpm el10/*.rpm --clobber
-          else
-            gh release create "$tag" el8/*.rpm el9/*.rpm el10/*.rpm \
-              --title "${spec%.spec} ${version}-${release}" \
-              --notes-file release-notes.md \
-              --target "$GITHUB_SHA"
-          fi
+          gh release create "$tag" el8/*.rpm el9/*.rpm el10/*.rpm \
+            --title "${spec%.spec} ${tag#v}" \
+            --notes-file release-notes.md \
+            --target "$GITHUB_SHA"
