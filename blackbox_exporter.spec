@@ -3,7 +3,7 @@
 %global group prometheus
 
 Name: blackbox_exporter
-Version: 0.29.1
+Version: 0.30.0
 Release: 1%{?dist}
 Summary: Prometheus exporter for blackbox probing of endpoints
 License: ASL 2.0
@@ -58,6 +58,15 @@ exit 0
 %config(noreplace) %attr(640, -, %{group})%{_sysconfdir}/prometheus/blackbox.yml
 
 %changelog
+* Sat Dec 12 2026 Ivan Garcia <igarcia@cloudox.org> - 0.30.0-1
+- Update to 0.30.0
+- [FEATURE] Add the `probe_tls_key_exchange_info` metric with a `key_exchange` label. #1755
+- [SECURITY] Update brotli to v1.3.0 to fix GO-2026-6888. #1729 #1750
+- [BUGFIX] HTTP probe: Send a Content-Length instead of a chunked body for regular `body_file` requests. #1712
+- [BUGFIX] Return debug-level logs for `debug=true` probe requests, independent of `--log.prober`. #1737
+- [BUGFIX] Do not decode valid target URLs a second time, which rewrote escapes such as `%%2F`, `%%26`, `%%25` and `+` before probing. #1739
+- [BUGFIX] Drain in-flight probes for up to 30 seconds on SIGTERM or SIGINT instead of exiting immediately. #1741
+- [BUGFIX] Update gorilla/websocket to fix GO-2026-6278 (weak mask key in WebSocket probes). #1744
 * Sat Nov 28 2026 Ivan Garcia <igarcia@cloudox.org> - 0.29.1-1
 - Update to 0.29.1
 - Publish RPMs as GitHub release assets instead of copying them over SSH
